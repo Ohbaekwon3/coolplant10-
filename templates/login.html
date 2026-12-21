@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}로그인 | 교내 등급 컷 예측{% endblock %}
+{% block content %}
+<section class="panel login-panel">
+  <p class="eyebrow">SCHOOL GRADE ANALYSIS</p>
+  <h1>우리 학교의<br>예상 등급 컷을 확인하세요.</h1>
+  <p class="muted">학번 코드를 입력하면 점수 제출과 전체 통계 확인이 가능합니다.</p>
+  <form method="post" class="stack">
+    <label for="student_code">학번 코드</label>
+    <input id="student_code" name="student_code" maxlength="32" placeholder="예: 10412" required>
+    <button type="submit">시작하기</button>
+  </form>
+  <p class="small warning">현재 개발용 버전입니다. 학번 코드만으로는 본인 확인이 되지 않습니다.</p>
+</section>
+{% endblock %}
