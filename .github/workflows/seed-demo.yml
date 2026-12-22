@@ -24,10 +24,10 @@ jobs:
 
       - name: Check database secret
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ 74.220.49.0/24 }}
         run: test -n "$DATABASE_URL"
 
       - name: Seed demo scores
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ 74.220.49.0/24 }}
         run: python seed_demo.py
