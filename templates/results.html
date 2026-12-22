@@ -10,7 +10,19 @@ button,.btn{display:inline-block;border:0;border-radius:10px;background:#3156c9;
 nav{display:flex;gap:14px;margin-bottom:20px}nav a{color:#3156c9;text-decoration:none;font-weight:600}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat div{background:#f4f6fb;padding:14px;border-radius:10px}
 table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;padding:10px;border-bottom:1px solid #e7eaf1}
-@media(max-width:560px){.row,.stat{grid-template-columns:1fr}body{padding:18px 12px}.card{padding:20px}}
+.cut-table{overflow:hidden;border:1px solid #e5e9f2;border-radius:12px;margin-top:14px}
+.cut-table table{margin:0}
+.cut-table th{background:#f4f6fb;color:#647084;font-size:13px;font-weight:650}
+.cut-table td{padding:13px 10px}
+.grade-badge{display:inline-block;padding:5px 9px;border-radius:8px;background:#edf1ff;color:#3156c9;font-weight:700;font-size:13px}
+.cut-score{font-weight:750;color:#3156c9}
+.distribution{display:grid;gap:15px;margin-top:18px}
+.bar-row{display:grid;grid-template-columns:100px minmax(0,1fr) 72px;align-items:center;gap:12px}
+.bar-label{font-size:14px;font-weight:600;color:#465168}
+.bar-track{height:12px;border-radius:999px;background:#edf0f6;overflow:hidden}
+.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#3156c9,#6d8cff);min-width:0}
+.bar-count{text-align:right;font-size:13px;color:#647084;font-weight:650}
+@media(max-width:560px){.row,.stat{grid-template-columns:1fr}body{padding:18px 12px}.card{padding:20px}.bar-row{grid-template-columns:78px minmax(0,1fr) 58px;gap:8px}.bar-label,.bar-count{font-size:12px}}
 </style></head><body><main class="wrap"><nav><a href="{{ url_for('dashboard') }}">점수 제출</a><a href="{{ url_for('results') }}">등급 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav><section class="card">
 <h1>등급 컷 분석</h1><p>과목과 시험을 선택하면 제출된 점수의 집계 결과를 확인할 수 있습니다.</p>
 <form method="get">
@@ -19,8 +31,16 @@ table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;
 <button type="submit">분석하기</button></form>
 {% if analysis %}
 <div class="stat"><div>참여 인원<br><b>{{ analysis.count }}명</b></div><div>평균<br><b>{{ analysis.average }}점</b></div><div>최고 / 최저<br><b>{{ analysis.highest }} / {{ analysis.lowest }}</b></div></div>
-<h2>예상 등급 컷</h2><table><tr><th>등급</th><th>기준</th><th>점수</th></tr>{% for item in analysis.cuts %}<tr><td>{{ item.grade }}등급</td><td>{{ item.rate }}</td><td>{{ item.score }}점</td></tr>{% endfor %}</table>
+<h2>예상 등급 컷</h2>
+<div class="cut-table"><table><tr><th>등급</th><th>기준</th><th>예상 컷</th></tr>{% for item in analysis.cuts %}<tr><td><span class="grade-badge">{{ item.grade }}등급</span></td><td>{{ item.rate }}</td><td class="cut-score">{{ item.score }}점</td></tr>{% endfor %}</table></div>
 <h2>등급별 인원</h2><table><tr><th>등급</th><th>인원</th><th>비율</th></tr>{% for item in analysis.grade_rows %}<tr><td>{{ item.grade }}등급</td><td>{{ item.count }}명</td><td>{{ item.percent }}%</td></tr>{% endfor %}</table>
-<h2>점수 분포</h2><table><tr><th>점수 구간</th><th>인원</th></tr>{% for item in histogram %}<tr><td>{{ item.label }}</td><td>{{ item.count }}명</td></tr>{% endfor %}</table>
+<h2>점수 분포</h2>
+<div class="distribution">{% for item in histogram %}
+<div class="bar-row">
+  <span class="bar-label">{{ item.label }}</span>
+  <div class="bar-track"><div class="bar-fill" style="width: {{ (item.count / analysis.count * 100) if analysis.count else 0 }}%"></div></div>
+  <span class="bar-count">{{ item.count }}명</span>
+</div>
+{% endfor %}</div>
 {% elif selected_subject and selected_exam %}<p>아직 제출된 점수가 없습니다.</p>{% endif %}
 </section></main></body></html>
