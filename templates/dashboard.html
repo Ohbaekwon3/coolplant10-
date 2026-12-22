@@ -1,38 +1,22 @@
-{% extends "base.html" %}
-{% block title %}점수 제출 | 교내 등급 컷 예측{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <p class="eyebrow">DASHBOARD</p>
-  <h1>점수 제출</h1>
-  <p class="muted">로그인 코드: {{ session.get('student_code') }} · 제출한 점수 {{ my_count }}건</p>
-</div>
-<div class="grid two">
-  <section class="panel">
-    <h2>시험 점수 입력</h2>
-    <form method="post" action="{{ url_for('submit_score') }}" class="stack">
-      <label for="subject">과목명</label>
-      <input id="subject" name="subject" list="subject-list" placeholder="예: 수학" required maxlength="80">
-      <datalist id="subject-list">{% for s in subjects %}<option value="{{ s }}">{% endfor %}</datalist>
-
-      <label for="exam">시험명</label>
-      <input id="exam" name="exam" list="exam-list" placeholder="예: 2학기 중간고사" required maxlength="80">
-      <datalist id="exam-list">{% for e in exams %}<option value="{{ e }}">{% endfor %}</datalist>
-
-      <label for="score">점수 (0~100)</label>
-      <input id="score" name="score" type="number" min="0" max="100" step="0.01" placeholder="예: 87.5" required>
-      <button type="submit">점수 제출 / 수정</button>
-    </form>
-    <p class="small muted">같은 학번·과목·시험으로 다시 제출하면 기존 점수가 수정됩니다.</p>
-  </section>
-  <section class="panel">
-    <h2>이용 안내</h2>
-    <ul class="info-list">
-      <li>점수는 과목과 시험별로 집계됩니다.</li>
-      <li>개인별 점수와 학번은 다른 학생에게 공개되지 않습니다.</li>
-      <li>전체 통계는 참여 학생의 제출 점수를 바탕으로 계산됩니다.</li>
-      <li>참여 인원이 적으면 예상 등급 컷의 정확도가 낮을 수 있습니다.</li>
-    </ul>
-    <a class="button secondary full" href="{{ url_for('results') }}">전체 등급 컷 확인하기</a>
-  </section>
-</div>
-{% endblock %}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>dashboard.html</title><style>
+:root{font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;color:#172033;background:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;padding:36px 16px}.wrap{max-width:760px;margin:auto}
+.card{background:white;border:1px solid #e5e9f2;border-radius:18px;padding:28px;box-shadow:0 8px 28px #1b2b4a0b}
+h1{font-size:25px;margin:0 0 8px}p{color:#647084;line-height:1.6}
+label{display:block;font-weight:650;margin:16px 0 7px}
+select,input{width:100%;padding:12px 13px;border:1px solid #cfd6e3;border-radius:10px;font-size:15px;background:white}
+button,.btn{display:inline-block;border:0;border-radius:10px;background:#3156c9;color:white;padding:12px 18px;font-size:15px;font-weight:650;text-decoration:none;cursor:pointer;margin-top:18px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.flash{background:#fff4d8;padding:10px 13px;border-radius:9px;margin:12px 0}
+nav{display:flex;gap:14px;margin-bottom:20px}nav a{color:#3156c9;text-decoration:none;font-weight:600}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat div{background:#f4f6fb;padding:14px;border-radius:10px}
+table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;padding:10px;border-bottom:1px solid #e7eaf1}
+@media(max-width:560px){.row,.stat{grid-template-columns:1fr}body{padding:18px 12px}.card{padding:20px}}
+</style></head><body><main class="wrap"><nav><a href="{{ url_for('dashboard') }}">점수 제출</a><a href="{{ url_for('results') }}">등급 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav><section class="card">
+<h1>점수 제출</h1><p>학번: {{ session.get('student_code') }} · 지금까지 제출한 점수 {{ my_count }}개</p>
+{% with messages = get_flashed_messages() %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endwith %}
+<form method="post" action="{{ url_for('submit_score') }}">
+<label for="subject">과목</label><select id="subject" name="subject" required><option value="">과목 선택</option>{% for item in subjects %}<option value="{{ item }}">{{ item }}</option>{% endfor %}</select>
+<label for="exam">시험명</label><select id="exam" name="exam" required><option value="">시험명 선택</option>{% for item in exams %}<option value="{{ item }}">{{ item }}</option>{% endfor %}</select>
+<label for="score">점수 (0~100점)</label><input id="score" name="score" type="number" min="0" max="100" step="0.1" required placeholder="예: 87.5">
+<button type="submit">점수 제출</button></form>
+</section></main></body></html>

@@ -1,85 +1,26 @@
-{% extends "base.html" %}
-{% block title %}등급 컷 | 교내 등급 컷 예측{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <p class="eyebrow">GRADE ANALYSIS</p>
-  <h1>예상 등급 컷</h1>
-  <p class="muted">개인별 점수는 표시하지 않고 전체 제출 자료만 집계합니다.</p>
-</div>
-<section class="panel">
-  <form method="get" action="{{ url_for('results') }}" class="filters">
-    <div>
-      <label for="subject">과목</label>
-      <select id="subject" name="subject" required>
-        <option value="">과목 선택</option>
-        {% for s in subjects %}<option value="{{ s }}" {% if s == selected_subject %}selected{% endif %}>{{ s }}</option>{% endfor %}
-      </select>
-    </div>
-    <div>
-      <label for="exam">시험</label>
-      <select id="exam" name="exam" required>
-        <option value="">시험 선택</option>
-        {% for e in exams %}<option value="{{ e }}" {% if e == selected_exam %}selected{% endif %}>{{ e }}</option>{% endfor %}
-      </select>
-    </div>
-    <button type="submit">분석하기</button>
-  </form>
-</section>
-
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>results.html</title><style>
+:root{font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;color:#172033;background:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;padding:36px 16px}.wrap{max-width:760px;margin:auto}
+.card{background:white;border:1px solid #e5e9f2;border-radius:18px;padding:28px;box-shadow:0 8px 28px #1b2b4a0b}
+h1{font-size:25px;margin:0 0 8px}p{color:#647084;line-height:1.6}
+label{display:block;font-weight:650;margin:16px 0 7px}
+select,input{width:100%;padding:12px 13px;border:1px solid #cfd6e3;border-radius:10px;font-size:15px;background:white}
+button,.btn{display:inline-block;border:0;border-radius:10px;background:#3156c9;color:white;padding:12px 18px;font-size:15px;font-weight:650;text-decoration:none;cursor:pointer;margin-top:18px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.flash{background:#fff4d8;padding:10px 13px;border-radius:9px;margin:12px 0}
+nav{display:flex;gap:14px;margin-bottom:20px}nav a{color:#3156c9;text-decoration:none;font-weight:600}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat div{background:#f4f6fb;padding:14px;border-radius:10px}
+table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;padding:10px;border-bottom:1px solid #e7eaf1}
+@media(max-width:560px){.row,.stat{grid-template-columns:1fr}body{padding:18px 12px}.card{padding:20px}}
+</style></head><body><main class="wrap"><nav><a href="{{ url_for('dashboard') }}">점수 제출</a><a href="{{ url_for('results') }}">등급 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav><section class="card">
+<h1>등급 컷 분석</h1><p>과목과 시험을 선택하면 제출된 점수의 집계 결과를 확인할 수 있습니다.</p>
+<form method="get">
+<label for="subject">과목</label><select id="subject" name="subject" required><option value="">과목 선택</option>{% for item in subjects %}<option value="{{ item }}" {% if selected_subject == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+<label for="exam">시험명</label><select id="exam" name="exam" required><option value="">시험명 선택</option>{% for item in exams %}<option value="{{ item }}" {% if selected_exam == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+<button type="submit">분석하기</button></form>
 {% if analysis %}
-  <div class="stats-grid">
-    <div class="stat"><span>참여 인원</span><strong>{{ analysis.count }}명</strong></div>
-    <div class="stat"><span>평균 점수</span><strong>{{ analysis.average }}</strong></div>
-    <div class="stat"><span>최고 점수</span><strong>{{ analysis.highest }}</strong></div>
-    <div class="stat"><span>최저 점수</span><strong>{{ analysis.lowest }}</strong></div>
-  </div>
-  <section class="panel">
-    <h2>{{ selected_subject }} · {{ selected_exam }}</h2>
-    <p class="small muted">누적 비율에 해당하는 위치의 점수를 컷으로 추정합니다. 동점자는 같은 등급으로 분류하므로 실제 등급별 인원은 목표 비율과 다를 수 있습니다.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>등급</th><th>누적 비율 기준</th><th>예상 컷</th></tr></thead>
-        <tbody>
-        {% for row in analysis.cuts %}
-          <tr><td>{{ row.grade }}등급</td><td>{{ row.rate }}</td><td class="score">{{ row.score }}점</td></tr>
-        {% endfor %}
-        <tr><td>5등급</td><td>하위 10%</td><td>별도 컷 없음</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-  <section class="panel">
-    <h2>등급별 예상 인원</h2>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>등급</th><th>인원</th><th>실제 비율</th></tr></thead>
-        <tbody>
-        {% for row in analysis.grade_rows %}
-          <tr><td>{{ row.grade }}등급</td><td>{{ row.count }}명</td><td>{{ row.percent }}%</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  <section class="panel">
-    <h2>점수 분포</h2>
-    {% for item in histogram %}
-      <div class="bar-row">
-        <span>{{ item.label }}</span>
-        <div class="bar-track"><div class="bar-fill" style="width: {{ (item.count / analysis.count * 100) if analysis.count else 0 }}%"></div></div>
-        <b>{{ item.count }}명</b>
-      </div>
-    {% endfor %}
-  </section>
-{% elif selected_subject or selected_exam %}
-  <section class="panel empty">
-    <h2>아직 분석할 데이터가 없습니다.</h2>
-    <p class="muted">선택한 과목과 시험에 제출된 점수가 있는지 확인해 주세요.</p>
-  </section>
-{% else %}
-  <section class="panel empty">
-    <h2>과목과 시험을 선택해 주세요.</h2>
-    <p class="muted">점수가 제출된 과목과 시험만 목록에 표시됩니다.</p>
-  </section>
-{% endif %}
-{% endblock %}
+<div class="stat"><div>참여 인원<br><b>{{ analysis.count }}명</b></div><div>평균<br><b>{{ analysis.average }}점</b></div><div>최고 / 최저<br><b>{{ analysis.highest }} / {{ analysis.lowest }}</b></div></div>
+<h2>예상 등급 컷</h2><table><tr><th>등급</th><th>기준</th><th>점수</th></tr>{% for item in analysis.cuts %}<tr><td>{{ item.grade }}등급</td><td>{{ item.rate }}</td><td>{{ item.score }}점</td></tr>{% endfor %}</table>
+<h2>등급별 인원</h2><table><tr><th>등급</th><th>인원</th><th>비율</th></tr>{% for item in analysis.grade_rows %}<tr><td>{{ item.grade }}등급</td><td>{{ item.count }}명</td><td>{{ item.percent }}%</td></tr>{% endfor %}</table>
+<h2>점수 분포</h2><table><tr><th>점수 구간</th><th>인원</th></tr>{% for item in histogram %}<tr><td>{{ item.label }}</td><td>{{ item.count }}명</td></tr>{% endfor %}</table>
+{% elif selected_subject and selected_exam %}<p>아직 제출된 점수가 없습니다.</p>{% endif %}
+</section></main></body></html>
