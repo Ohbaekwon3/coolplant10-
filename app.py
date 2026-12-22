@@ -22,6 +22,34 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
 db = SQLAlchemy(app)
 
+GRADE_LEVEL = 1
+CLASS_NUMBERS = list(range(1, 11))
+STUDENT_NUMBERS = list(range(1, 41))
+
+SUBJECTS = [
+    "국어",
+    "수학",
+    "영어",
+    "사회",
+    "과학",
+    "정보",
+    "기술가정",
+    "한국사",
+]
+
+EXAMS = [
+    "1학기 중간고사",
+    "1학기 기말고사",
+    "1학기 학기말",
+    "2학기 중간고사",
+    "2학기 기말고사",
+    "2학기 학기말",
+]
+
+
+def build_student_code(class_no: int, student_no: int) -> str:
+    return f"{GRADE_LEVEL}{class_no:02d}{student_no:02d}"
+
 
 class Score(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -51,14 +79,13 @@ def analyze(rows):
         return None
     scores = sorted([r.score for r in rows], reverse=True)
     n = len(scores)
-    # A cutoff is the score at the first rank entering each cumulative band.
+
     def cutoff(p):
         idx = max(0, min(n - 1, int((n * p) + 0.999999) - 1))
         return scores[idx]
 
     grade_counts = Counter()
     for row in rows:
-        # Midrank keeps equal scores in the same grade.
         higher = sum(1 for s in scores if s > row.score)
         equal = sum(1 for s in scores if s == row.score)
         midrank = higher + (equal + 1) / 2
@@ -77,15 +104,34 @@ def analyze(rows):
 @app.route("/", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        code = request.form.get("student_code", "").strip()
-        if not code:
-            flash("학번 또는 인증 코드를 입력해 주세요.")
-        else:
-            session["student_code"] = code
-            return redirect(url_for("dashboard"))
+        raw_grade = request.form.get("grade", str(GRADE_LEVEL)).strip()
+        raw_class = request.form.get("class_no", "").strip()
+        raw_number = request.form.get("student_no", "").strip()
+        try:
+            grade = int(raw_grade)
+            class_no = int(raw_class)
+            student_no = int(raw_number)
+            if grade != GRADE_LEVEL:
+                raise ValueError("grade")
+            if class_no not in CLASS_NUMBERS or student_no not in STUDENT_NUMBERS:
+                raise ValueError("range")
+        except ValueError:
+            flash("현재는 1학년만 지원하며, 반(1~10)과 번호(1~40)를 올바르게 선택해 주세요.")
+            return redirect(url_for("login"))
+
+        session["student_code"] = build_student_code(class_no, student_no)
+        session["student_label"] = f"{grade}학년 {class_no}반 {student_no}번"
+        return redirect(url_for("dashboard"))
+
     if session.get("student_code"):
         return redirect(url_for("dashboard"))
-    return render_template("login.html")
+
+    return render_template(
+        "login.html",
+        grade=GRADE_LEVEL,
+        class_numbers=CLASS_NUMBERS,
+        student_numbers=STUDENT_NUMBERS,
+    )
 
 
 @app.route("/logout")
@@ -98,17 +144,19 @@ def logout():
 def dashboard():
     if not session.get("student_code"):
         return redirect(url_for("login"))
+
     if request.method == "POST":
         subject = request.form.get("subject", "").strip()
         exam = request.form.get("exam", "").strip()
         raw_score = request.form.get("score", "").strip()
         try:
             score = float(raw_score)
-            if not subject or not exam or not (0 <= score <= 100):
+            if subject not in SUBJECTS or exam not in EXAMS or not (0 <= score <= 100):
                 raise ValueError()
         except ValueError:
-            flash("과목과 시험명을 입력하고 점수는 0~100 사이 숫자로 입력해 주세요.")
+            flash("과목·시험을 선택하고 점수는 0~100 사이 숫자로 입력해 주세요.")
             return redirect(url_for("dashboard"))
+
         row = Score.query.filter_by(student_code=session["student_code"], subject=subject, exam=exam).first()
         if row:
             row.score = score
@@ -120,23 +168,38 @@ def dashboard():
         return redirect(url_for("dashboard"))
 
     mine = Score.query.filter_by(student_code=session["student_code"]).order_by(Score.exam, Score.subject).all()
-    subjects = db.session.query(Score.subject, Score.exam).distinct().order_by(Score.exam, Score.subject).all()
-    return render_template("dashboard.html", mine=mine, subjects=subjects)
+    return render_template(
+        "dashboard.html",
+        mine=mine,
+        subjects=SUBJECTS,
+        exams=EXAMS,
+        student_label=session.get("student_label", session["student_code"]),
+    )
 
 
 @app.route("/results")
 def results():
     if not session.get("student_code"):
         return redirect(url_for("login"))
+
     subject = request.args.get("subject", "").strip()
     exam = request.args.get("exam", "").strip()
     pairs = db.session.query(Score.subject, Score.exam).distinct().order_by(Score.exam, Score.subject).all()
     rows = []
     stats = None
-    if subject and exam:
+    if subject in SUBJECTS and exam in EXAMS:
         rows = Score.query.filter_by(subject=subject, exam=exam).all()
         stats = analyze(rows)
-    return render_template("results.html", pairs=pairs, subject=subject, exam=exam, stats=stats)
+
+    return render_template(
+        "results.html",
+        pairs=pairs,
+        subjects=SUBJECTS,
+        exams=EXAMS,
+        subject=subject,
+        exam=exam,
+        stats=stats,
+    )
 
 
 @app.cli.command("init-db")
