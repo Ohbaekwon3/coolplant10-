@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}등급 컷 분석{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body><header><a href="{{ url_for('dashboard') }}">등급 컷 분석</a>{% if session.get('student_code') %}<nav><a href="{{ url_for('dashboard') }}">내 점수</a><a href="{{ url_for('results') }}">전체 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav>{% endif %}</header>
+<main>{% with messages = get_flashed_messages() %}{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}{% endwith %}{% block content %}{% endblock %}</main>
+<footer>점수 분석 결과는 제출된 데이터에 기반한 참고용 추정치입니다.</footer></body></html>
