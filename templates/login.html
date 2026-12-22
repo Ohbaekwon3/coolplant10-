@@ -11,7 +11,7 @@ nav{display:flex;gap:14px;margin-bottom:20px}nav a{color:#3156c9;text-decoration
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat div{background:#f4f6fb;padding:14px;border-radius:10px}
 table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;padding:10px;border-bottom:1px solid #e7eaf1}
 @media(max-width:560px){.row,.stat{grid-template-columns:1fr}body{padding:18px 12px}.card{padding:20px}}
-</style></head><body><main class="wrap"><nav><a href="{{ url_for('dashboard') }}">점수 제출</a><a href="{{ url_for('results') }}">등급 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav><section class="card">
+</style></head><body><main class="wrap">{% if session.get("student_code") %}<nav><a href="{{ url_for('dashboard') }}">점수 제출</a><a href="{{ url_for('results') }}">등급 분석</a><a href="{{ url_for('logout') }}">로그아웃</a></nav>{% endif %}<section class="card">
 <h1>교내 등급 컷 예측</h1><p>학년, 반, 번호를 선택해 입장해 주세요.</p>
 {% with messages = get_flashed_messages() %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endwith %}
 <form method="post">
