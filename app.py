@@ -1,241 +1,216 @@
-import math
 import os
-from collections import Counter, defaultdict
+from datetime import datetime
+from collections import Counter
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import Flask, render_template, request, redirect, url_for, session, flash
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import UniqueConstraint, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import UniqueConstraint
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-this-secret")
-database_url = os.environ.get("DATABASE_URL", "sqlite:///grade_cut.db")
+app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-before-deployment")
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-# Supabase의 PostgreSQL 연결 주소가 postgres://로 시작하면 SQLAlchemy 형식으로 보정
+database_url = os.environ.get("DATABASE_URL", "sqlite:///grade_cut.db")
 if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
+    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
 
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
 db = SQLAlchemy(app)
 
-CUMULATIVE_RATES = [10, 34, 66, 90, 100]
-GRADE_NAMES = [1, 2, 3, 4, 5]
+GRADE_LEVEL = 1
+CLASS_NUMBERS = list(range(1, 11))
+STUDENT_NUMBERS = list(range(1, 41))
+
+SUBJECTS = [
+    "국어",
+    "수학",
+    "영어",
+    "사회",
+    "과학",
+    "정보",
+    "기술가정",
+    "한국사",
+]
+
+EXAMS = [
+    "1학기 중간고사",
+    "1학기 기말고사",
+    "1학기 학기말",
+    "2학기 중간고사",
+    "2학기 기말고사",
+    "2학기 학기말",
+]
+
+
+def build_student_code(class_no: int, student_no: int) -> str:
+    return f"{GRADE_LEVEL}{class_no:02d}{student_no:02d}"
 
 
 class Score(db.Model):
-    __tablename__ = "scores"
     id = db.Column(db.Integer, primary_key=True)
-    student_code = db.Column(db.String(32), nullable=False)
-    subject = db.Column(db.String(80), nullable=False)
-    exam = db.Column(db.String(80), nullable=False)
+    student_code = db.Column(db.String(40), nullable=False, index=True)
+    subject = db.Column(db.String(80), nullable=False, index=True)
+    exam = db.Column(db.String(100), nullable=False, index=True)
     score = db.Column(db.Float, nullable=False)
-    created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
-
-    __table_args__ = (
-        UniqueConstraint("student_code", "subject", "exam", name="uq_student_subject_exam"),
-    )
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    __table_args__ = (UniqueConstraint("student_code", "subject", "exam", name="uq_student_subject_exam"),)
 
 
-def calculate_analysis(values):
-    """점수 목록으로 등급 컷과 등급별 인원을 계산한다. 개인별 점수는 반환하지 않는다."""
-    scores = sorted([float(v) for v in values], reverse=True)
-    n = len(scores)
-    if n == 0:
+def grade_for_rank(rank, total):
+    pct = rank / total
+    if pct <= 0.10:
+        return 1
+    if pct <= 0.34:
+        return 2
+    if pct <= 0.66:
+        return 3
+    if pct <= 0.90:
+        return 4
+    return 5
+
+
+def analyze(rows):
+    if not rows:
         return None
+    scores = sorted([r.score for r in rows], reverse=True)
+    n = len(scores)
 
-    # 누적 비율 위치에 해당하는 점수. 동점자가 있으면 실제 등급별 인원은 목표 비율과 달라질 수 있다.
-    cuts = []
-    for rate in CUMULATIVE_RATES[:-1]:
-        index = max(0, math.ceil(n * rate / 100) - 1)
-        cuts.append(scores[index])
+    def cutoff(p):
+        idx = max(0, min(n - 1, int((n * p) + 0.999999) - 1))
+        return scores[idx]
 
-    # 동점자는 같은 백분위/등급으로 처리하기 위해 중간 순위를 사용한다.
-    counts = Counter()
-    i = 0
-    while i < n:
-        j = i
-        while j < n and scores[j] == scores[i]:
-            j += 1
-        tie_count = j - i
-        midrank_percent = (((i + 1) + j) / 2) / n * 100
-        if midrank_percent <= 10:
-            grade = 1
-        elif midrank_percent <= 34:
-            grade = 2
-        elif midrank_percent <= 66:
-            grade = 3
-        elif midrank_percent <= 90:
-            grade = 4
-        else:
-            grade = 5
-        counts[grade] += tie_count
-        i = j
+    grade_counts = Counter()
+    for row in rows:
+        higher = sum(1 for s in scores if s > row.score)
+        equal = sum(1 for s in scores if s == row.score)
+        midrank = higher + (equal + 1) / 2
+        grade_counts[grade_for_rank(midrank, n)] += 1
 
-    grade_rows = []
-    for grade in GRADE_NAMES:
-        grade_rows.append({
-            "grade": grade,
-            "count": counts.get(grade, 0),
-            "percent": round(counts.get(grade, 0) / n * 100, 1),
-        })
-
+    buckets = Counter(int(round(r.score / 10.0) * 10) for r in rows)
+    distribution = [{"range": f"{max(0, b-5)}~{b+5}", "count": buckets[b]} for b in sorted(buckets)]
     return {
         "count": n,
-        "average": round(sum(scores) / n, 2),
-        "highest": scores[0],
-        "lowest": scores[-1],
-        "cuts": [
-            {"grade": 1, "rate": "상위 10%", "score": cuts[0]},
-            {"grade": 2, "rate": "누적 34%", "score": cuts[1]},
-            {"grade": 3, "rate": "누적 66%", "score": cuts[2]},
-            {"grade": 4, "rate": "누적 90%", "score": cuts[3]},
-        ],
-        "grade_rows": grade_rows,
+        "cutoffs": {10: cutoff(0.10), 34: cutoff(0.34), 66: cutoff(0.66), 90: cutoff(0.90)},
+        "grade_counts": {g: grade_counts[g] for g in range(1, 6)},
+        "distribution": distribution,
     }
 
 
-@app.before_request
-def create_tables():
-    # 첫 실행 시 테이블 생성. 실제 운영에서는 별도 마이그레이션을 권장.
-    db.create_all()
-
-
 @app.route("/", methods=["GET", "POST"])
-def home():
+def login():
     if request.method == "POST":
-        code = request.form.get("student_code", "").strip()
-        if not code or len(code) > 32:
-            flash("학번 코드를 올바르게 입력해 주세요.")
-            return redirect(url_for("home"))
-        # 현재 버전은 학번을 사용자 식별 코드로만 사용한다.
-        # 코드만으로 본인 확인이 되는 것은 아니므로 실제 운영 전 학교 인증이 필요하다.
-        session["student_code"] = code
+        raw_grade = request.form.get("grade", str(GRADE_LEVEL)).strip()
+        raw_class = request.form.get("class_no", "").strip()
+        raw_number = request.form.get("student_no", "").strip()
+        try:
+            grade = int(raw_grade)
+            class_no = int(raw_class)
+            student_no = int(raw_number)
+            if grade != GRADE_LEVEL:
+                raise ValueError("grade")
+            if class_no not in CLASS_NUMBERS or student_no not in STUDENT_NUMBERS:
+                raise ValueError("range")
+        except ValueError:
+            flash("현재는 1학년만 지원하며, 반(1~10)과 번호(1~40)를 올바르게 선택해 주세요.")
+            return redirect(url_for("login"))
+
+        session["student_code"] = build_student_code(class_no, student_no)
+        session["student_label"] = f"{grade}학년 {class_no}반 {student_no}번"
         return redirect(url_for("dashboard"))
 
     if session.get("student_code"):
         return redirect(url_for("dashboard"))
-    return render_template("login.html")
+
+    return render_template(
+        "login.html",
+        grade=GRADE_LEVEL,
+        class_numbers=CLASS_NUMBERS,
+        student_numbers=STUDENT_NUMBERS,
+    )
 
 
 @app.route("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("home"))
+    return redirect(url_for("login"))
 
 
-@app.route("/dashboard")
+@app.route("/dashboard", methods=["GET", "POST"])
 def dashboard():
     if not session.get("student_code"):
-        return redirect(url_for("home"))
+        return redirect(url_for("login"))
 
-    subjects = [
-        row[0] for row in db.session.query(Score.subject)
-        .distinct().order_by(Score.subject).all()
-    ]
-    exams = [
-        row[0] for row in db.session.query(Score.exam)
-        .distinct().order_by(Score.exam).all()
-    ]
-    my_count = Score.query.filter_by(student_code=session["student_code"]).count()
-    return render_template("dashboard.html", subjects=subjects, exams=exams, my_count=my_count)
+    if request.method == "POST":
+        subject = request.form.get("subject", "").strip()
+        exam = request.form.get("exam", "").strip()
+        raw_score = request.form.get("score", "").strip()
+        try:
+            score = float(raw_score)
+            if subject not in SUBJECTS or exam not in EXAMS or not (0 <= score <= 100):
+                raise ValueError()
+        except ValueError:
+            flash("과목·시험을 선택하고 점수는 0~100 사이 숫자로 입력해 주세요.")
+            return redirect(url_for("dashboard"))
 
-
-@app.route("/submit", methods=["POST"])
-def submit_score():
-    if not session.get("student_code"):
-        return redirect(url_for("home"))
-
-    subject = request.form.get("subject", "").strip()
-    exam = request.form.get("exam", "").strip()
-    raw_score = request.form.get("score", "").strip()
-
-    if not subject or not exam or len(subject) > 80 or len(exam) > 80:
-        flash("과목명과 시험명을 확인해 주세요.")
-        return redirect(url_for("dashboard"))
-
-    try:
-        score = float(raw_score)
-    except (TypeError, ValueError):
-        flash("점수는 숫자로 입력해 주세요.")
-        return redirect(url_for("dashboard"))
-
-    if not 0 <= score <= 100:
-        flash("점수는 0점부터 100점 사이로 입력해 주세요.")
-        return redirect(url_for("dashboard"))
-
-    existing = Score.query.filter_by(
-        student_code=session["student_code"], subject=subject, exam=exam
-    ).first()
-
-    if existing:
-        existing.score = score
-        flash("기존 제출 점수를 수정했습니다.")
-    else:
-        db.session.add(Score(
-            student_code=session["student_code"],
-            subject=subject,
-            exam=exam,
-            score=score,
-        ))
-        flash("점수가 제출되었습니다.")
-
-    try:
+        row = Score.query.filter_by(student_code=session["student_code"], subject=subject, exam=exam).first()
+        if row:
+            row.score = score
+        else:
+            row = Score(student_code=session["student_code"], subject=subject, exam=exam, score=score)
+            db.session.add(row)
         db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        flash("저장 중 문제가 발생했습니다. 다시 시도해 주세요.")
+        flash("점수가 저장되었습니다.")
+        return redirect(url_for("dashboard"))
 
-    return redirect(url_for("dashboard"))
+    mine = Score.query.filter_by(student_code=session["student_code"]).order_by(Score.exam, Score.subject).all()
+    return render_template(
+        "dashboard.html",
+        mine=mine,
+        subjects=SUBJECTS,
+        exams=EXAMS,
+        student_label=session.get("student_label", session["student_code"]),
+    )
 
 
 @app.route("/results")
 def results():
     if not session.get("student_code"):
-        return redirect(url_for("home"))
+        return redirect(url_for("login"))
 
     subject = request.args.get("subject", "").strip()
     exam = request.args.get("exam", "").strip()
-
-    subjects = [r[0] for r in db.session.query(Score.subject).distinct().order_by(Score.subject).all()]
-    exams = [r[0] for r in db.session.query(Score.exam).distinct().order_by(Score.exam).all()]
-
-    analysis = None
-    histogram = []
-    if subject and exam:
-        values = [
-            row[0] for row in db.session.query(Score.score)
-            .filter(Score.subject == subject, Score.exam == exam).all()
-        ]
-        analysis = calculate_analysis(values)
-
-        if values:
-            # 10점 단위 점수 분포(집계만 공개)
-            buckets = defaultdict(int)
-            for value in values:
-                bucket = min(int(value // 10) * 10, 90)
-                label = f"{bucket}~{bucket + 9}" if bucket < 90 else "90~100"
-                buckets[label] += 1
-            labels = [f"{i}~{i+9}" for i in range(0, 90, 10)] + ["90~100"]
-            histogram = [{"label": label, "count": buckets.get(label, 0)} for label in labels]
+    pairs = db.session.query(Score.subject, Score.exam).distinct().order_by(Score.exam, Score.subject).all()
+    rows = []
+    stats = None
+    if subject in SUBJECTS and exam in EXAMS:
+        rows = Score.query.filter_by(subject=subject, exam=exam).all()
+        stats = analyze(rows)
 
     return render_template(
         "results.html",
-        subjects=subjects,
-        exams=exams,
-        selected_subject=subject,
-        selected_exam=exam,
-        analysis=analysis,
-        histogram=histogram,
+        pairs=pairs,
+        subjects=SUBJECTS,
+        exams=EXAMS,
+        subject=subject,
+        exam=exam,
+        stats=stats,
     )
 
 
-@app.route("/health")
-def health():
-    return {"status": "ok"}
+@app.cli.command("init-db")
+def init_db():
+    db.create_all()
+    print("Database tables created.")
+
+
+with app.app_context():
+    db.create_all()
 
 
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
