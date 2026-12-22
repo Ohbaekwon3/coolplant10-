@@ -1,28 +1,6 @@
-<form method="post">
-  <label>
-    과목
-    <select name="subject" required>
-      <option value="" disabled selected>과목 선택</option>
-      {% for s in subjects %}
-        <option value="{{ s }}">{{ s }}</option>
-      {% endfor %}
-    </select>
-  </label>
-
-  <label>
-    시험
-    <select name="exam" required>
-      <option value="" disabled selected>시험 선택</option>
-      {% for e in exams %}
-        <option value="{{ e }}">{{ e }}</option>
-      {% endfor %}
-    </select>
-  </label>
-
-  <label>
-    점수 (0~100)
-    <input type="number" name="score" step="0.1" min="0" max="100" required>
-  </label>
-
-  <button type="submit">저장</button>
-</form>
+{% extends "base.html" %}{% block title %}내 점수{% endblock %}{% block content %}
+<h1>내 점수 입력</h1><p class="muted">현재 접속 코드: {{ session.get('student_code') }}</p>
+<section class="panel"><h2>점수 등록 / 수정</h2><form method="post" class="grid">
+<label>과목<input name="subject" placeholder="예: 수학" required></label><label>시험명<input name="exam" placeholder="예: 2학기 기말고사" required></label><label>점수<input type="number" name="score" min="0" max="100" step="0.1" required></label><button>저장하기</button></form></section>
+<section class="panel"><h2>내가 제출한 점수</h2>{% if mine %}<table><tr><th>시험</th><th>과목</th><th>점수</th></tr>{% for r in mine %}<tr><td>{{ r.exam }}</td><td>{{ r.subject }}</td><td>{{ "%.1f"|format(r.score) }}</td></tr>{% endfor %}</table>{% else %}<p>아직 제출한 점수가 없습니다.</p>{% endif %}</section>
+<p><a class="button-link" href="{{ url_for('results') }}">전체 분석 보기</a></p>{% endblock %}
