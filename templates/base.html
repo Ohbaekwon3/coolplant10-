@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}교내 등급 컷 예측{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('dashboard') if session.get('student_code') else url_for('home') }}">GRADE CUT</a>
+  {% if session.get('student_code') %}
+    <nav>
+      <a href="{{ url_for('dashboard') }}">점수 제출</a>
+      <a href="{{ url_for('results') }}">등급 컷 확인</a>
+      <a href="{{ url_for('logout') }}">로그아웃</a>
+    </nav>
+  {% endif %}
+</header>
+<main class="container">
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      <div class="messages">
+        {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer>교내 등급 컷 예측 서비스 · 개인별 점수는 공개되지 않습니다.</footer>
+</body>
+</html>
