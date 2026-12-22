@@ -1,0 +1,33 @@
+name: Seed demo scores
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11" # 앱에서 사용하는 Python 버전에 맞추세요
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check database secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: test -n "$DATABASE_URL"
+
+      - name: Seed demo scores
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python seed_demo.py
